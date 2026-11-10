@@ -224,7 +224,7 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .card {
-  position: relative; display: flex; flex-direction: column;
+  position: relative; display: flex; flex-direction: column; min-width: 0; container-type: inline-size;
   background: var(--surface); border: 1px solid var(--kamen); border-radius: var(--radius-lg);
   overflow: hidden; transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
@@ -235,9 +235,17 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .card-img img { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; mix-blend-mode: multiply; }
 .card-img .info { position: absolute; top: 8px; right: 8px; background: rgb(249 248 245 / 0.85); }
 .card-img .sel { position: absolute; top: 10px; left: 10px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--petrol); color: var(--papir); }
-.card-body { display: grid; gap: 8px; padding: 14px 16px 16px; flex: 1; align-content: start; }
+.card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 16px 16px; flex: 1; align-content: start; }
+/* Narrow cards: smaller day numbers, and only every other one, so cells never overflow. */
+@container (max-width: 300px) {
+  .strip { gap: 1px; }
+  .strip i { font-size: 0.56rem; letter-spacing: -0.04em; }
+}
+@container (max-width: 250px) {
+  .card .strip i:nth-child(even) { color: transparent; }
+}
 .card-body .title { font-size: 1.45rem; }
-.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
 .qty { display: inline-flex; align-items: center; border: 1px solid var(--kamen); border-radius: var(--radius); overflow: hidden; }
 .qty button { width: 32px; height: 32px; border: 0; background: var(--surface); cursor: pointer; }
 .qty button:hover:not(:disabled) { background: var(--sunken); }
@@ -245,10 +253,10 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .qty output { min-width: 32px; text-align: center; font: 600 0.9rem var(--font-mono); }
 
 /* Signature: the availability strip, read like a timetable row. One cell per day. */
-.strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; }
+.strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; }
 .strip i {
-  position: relative; display: grid; place-items: center; height: 22px; border-radius: 2px;
-  font: 500 0.62rem/1 var(--font-mono); font-style: normal; color: var(--muted);
+  position: relative; display: grid; place-items: center; min-width: 0; overflow: hidden; height: 22px; border-radius: 2px;
+  font: 500 0.62rem/1 var(--font-mono); letter-spacing: -0.02em; font-style: normal; color: var(--muted);
   background: var(--papir); border: 1px solid var(--kamen);
 }
 .strip i.busy { background: var(--oglje-2); border-color: var(--oglje-2); color: var(--siva-t); }
