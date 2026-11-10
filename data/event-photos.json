@@ -1,0 +1,138 @@
+[
+  {
+    "code": "PROMO-001",
+    "label": "Lok SCOTT",
+    "path": "/events/lok-scott.webp",
+    "sourceFilename": "SCOTT lok.png"
+  },
+  {
+    "code": "PROMO-002",
+    "label": "Lok SKM",
+    "path": "/events/lok-skm.webp",
+    "sourceFilename": "skm lok.png"
+  },
+  {
+    "code": "PROMO-003",
+    "label": "Šotor SCOTT 3 × 6 m",
+    "path": "/events/sotor-scott-3x6.webp",
+    "sourceFilename": "241034 - šotor SCOTT 3x6m.jpg"
+  },
+  {
+    "code": "PROMO-004",
+    "label": "Šotor SCOTT 3 × 3 m",
+    "path": "/events/sotor-scott-3x3.webp",
+    "sourceFilename": "230609 - šotor SCOTT 3x3m.jpg"
+  },
+  {
+    "code": "PROMO-005",
+    "label": "Šotor SRAM",
+    "path": "/events/sotor-sram.webp",
+    "sourceFilename": "šotor sram.png"
+  },
+  {
+    "code": "PROMO-006",
+    "label": "Beach Flag SCOTT 440 cm",
+    "path": "/events/beach-flag-scott-440.webp",
+    "sourceFilename": "208653 - beach flag SCOTT 440cm.jpg"
+  },
+  {
+    "code": "PROMO-007",
+    "label": "Beach Flag SCOTT TEST 440 cm",
+    "path": "/events/beach-flag-scott-test-center-440.webp",
+    "sourceFilename": "Beach Flag SCOTT TEST 440 cm.png"
+  },
+  {
+    "code": "PROMO-008",
+    "label": "Beach Flag BERGAMONT 440 cm",
+    "path": "/events/beach-flag-bergamont-440.webp",
+    "sourceFilename": "252550 - Beach flag BGM 440cm.jpg"
+  },
+  {
+    "code": "PROMO-009",
+    "label": "Beach Flag SCOTT 180 cm",
+    "path": "/events/beach-flag-scott-small.webp",
+    "sourceFilename": "208653 - beach flag SCOTT 170cm.jpg",
+    "note": "Ime datoteke navaja 170 cm, obstoječa evidenca 180 cm. Fotografija je dodana, mera ostaja nespremenjena do potrditve."
+  },
+  {
+    "code": "PROMO-010",
+    "label": "Beach Flag BERGAMONT 180 cm",
+    "path": "/events/beach-flag-bergamont-180.webp",
+    "sourceFilename": "254230 - Beach flag BGM 180cm.jpg"
+  },
+  {
+    "code": "PROMO-011",
+    "label": "Beach Flag SRAM",
+    "path": "/events/beach-flag-sram.webp",
+    "sourceFilename": "sram beach flag.png"
+  },
+  {
+    "code": "PROMO-012",
+    "label": "Beach Flag MUC-OFF",
+    "path": "/events/beach-flag-muc-off.webp",
+    "sourceFilename": "beach flag MUC-OFF.png"
+  },
+  {
+    "code": "PROMO-013",
+    "label": "Transparent SCOTT L trd",
+    "path": "/events/transparent-scott-l-trd.webp",
+    "sourceFilename": "Transparent SCOTT L trd.jpg"
+  },
+  {
+    "code": "PROMO-014",
+    "label": "Transparent SCOTT L mehak",
+    "path": "/events/transparent-scott-l-mehak.webp",
+    "sourceFilename": "217639 - transparent SCOTT L mehak.jpg"
+  },
+  {
+    "code": "PROMO-015",
+    "label": "Transparent SCOTT M mehak",
+    "path": "/events/transparent-scott-m-mehak.webp",
+    "sourceFilename": "217639 - transparent SCOTT M mehak.jpg"
+  },
+  {
+    "code": "PROMO-016",
+    "label": "Transparent SRAM trd",
+    "path": "/events/transparent-sram-belo-ozadje.webp",
+    "sourceFilename": "sram transparent - belo ozadje.png",
+    "previousPaths": [
+      "/events/transparent-sram.webp"
+    ]
+  },
+  {
+    "code": "PROMO-017",
+    "label": "Transparent MET mehak",
+    "path": "/events/transparent-met.webp",
+    "sourceFilename": "MET transparent.png"
+  },
+  {
+    "code": "PROMO-018",
+    "label": "Transparent BLUEGRAS mehak",
+    "path": "/events/transparent-bluegras.webp",
+    "sourceFilename": "bliegrass transparent.png"
+  },
+  {
+    "code": "PROMO-019",
+    "label": "Transparent MUC-OFF mehak",
+    "path": "/events/transparent-muc-off.webp",
+    "sourceFilename": "Muc-Off transparent.png"
+  },
+  {
+    "code": "PROMO-021",
+    "label": "Miza SCOTT",
+    "path": "/events/miza-scott.webp",
+    "sourceFilename": "scott miza.png"
+  },
+  {
+    "code": "PROMO-022",
+    "label": "Stol SCOTT",
+    "path": "/events/stol-scott.webp",
+    "sourceFilename": "297708 - beach chair SCOTT.jpg"
+  },
+  {
+    "code": "PROMO-023",
+    "label": "Režiserski stol SCOTT",
+    "path": "/events/stol-scott-reziserski.webp",
+    "sourceFilename": "scott stol.png"
+  }
+]
