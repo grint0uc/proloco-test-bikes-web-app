@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { login } from "@/app/actions";
 import { ActionForm, Submit } from "@/components/action-form";
+import { Lockup } from "@/components/lockup";
 
 export const metadata = { title: "Prijava" };
 
@@ -11,7 +12,7 @@ export default async function LoginPage() {
   return (
     <main className="login">
       <section className="login-art" aria-hidden="true">
-        <img src="/brand/proloco-papir.svg" alt="" style={{ height: 24, width: "auto", justifySelf: "start" }} />
+        <span style={{ justifySelf: "start" }}><Lockup dark height={24} /></span>
         <img className="bike" src="/bikes/spark-rc-hero.webp" alt="" />
         <div>
           <h1 className="display">Testna kolesa SCOTT</h1>

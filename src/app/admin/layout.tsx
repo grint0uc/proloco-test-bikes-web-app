@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { dayKey } from "@/lib/dates";
 import { logout } from "@/app/actions";
 import { AdminNav } from "@/components/admin-nav";
+import { Lockup } from "@/components/lockup";
 
 export const metadata = { title: { default: "Skrbništvo", template: "%s · Skrbništvo" } };
 
@@ -20,7 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="admin">
       <aside className="admin-side">
-        <Link href="/admin" className="logo" aria-label="Skrbništvo"><img src="/brand/proloco-papir.svg" alt="Proloco Trade" /></Link>
+        <Link href="/admin" className="logo" aria-label="Skrbništvo"><Lockup dark height={16} /></Link>
         <AdminNav counts={{ late: late.n, service: service.n, orders: orders.n }} />
         <div className="side-foot">
           <Link href="/">Pogled trgovca</Link>

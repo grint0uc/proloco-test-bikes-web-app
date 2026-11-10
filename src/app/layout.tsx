@@ -7,7 +7,7 @@ import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Testna kolesa · Proloco Trade", template: "%s · Proloco Trade" },
+  title: { default: "Testna kolesa · Proloco Trade × SCOTT", template: "%s · Proloco Trade × SCOTT" },
   description: "Rezervacija testnih koles SCOTT in opreme za dogodke za trgovce SKM.",
   icons: { icon: "/brand/mark-turkiz.svg" },
   robots: { index: false, follow: false },
