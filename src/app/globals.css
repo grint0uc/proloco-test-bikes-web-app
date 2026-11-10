@@ -379,17 +379,18 @@ dialog.sheet[open] { animation: sheet-in 260ms var(--ease); }
 
 /* ---------- Login ---------- */
 .login { min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login-art { position: relative; background: var(--petrol); color: var(--papir); padding: 40px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; overflow: hidden; }
+.login-art { position: relative; background: var(--petrol); color: var(--papir); padding: 40px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 24px; overflow: hidden; height: 100dvh; position: sticky; top: 0; }
 .login-art .display { color: var(--papir); font-size: clamp(3rem, 6vw, 5.5rem); max-width: 9ch; }
-.login-art img.bike { position: absolute; right: -6%; top: 14%; width: 78%; filter: drop-shadow(0 30px 30px rgb(0 0 0 / 0.25)); }
+.login-art img.bike { align-self: center; justify-self: center; width: 100%; max-width: 720px; height: 100%; min-height: 0; object-fit: contain; filter: drop-shadow(0 30px 30px rgb(0 0 0 / 0.25)); }
 .login-art .data { color: #9fc3cb; }
 .login-form { display: grid; place-items: center; padding: 40px var(--gutter); }
 .login-form form { width: min(380px, 100%); display: grid; gap: 18px; }
 @media (max-width: 860px) {
   .login { grid-template-columns: 1fr; }
-  .login-art { min-height: 340px; padding: 24px; }
-  .login-art img.bike { width: 72%; right: -8%; top: 64px; }
-  .login-art .display { font-size: 2.6rem; }
+  .login-art { height: auto; position: static; padding: 24px; gap: 16px; }
+  .login-art img.bike { width: auto; height: 150px; }
+  .login-art .display { font-size: 2rem; max-width: none; }
+  .login-art .data { margin-top: 8px !important; }
 }
 
 /* ---------- Admin shell ---------- */

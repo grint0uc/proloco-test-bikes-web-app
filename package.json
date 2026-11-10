@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "tsx scripts/migrate.ts && next build",
+    "build": "tsx scripts/migrate.ts && tsx scripts/seed.ts && next build",
     "build:app": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",

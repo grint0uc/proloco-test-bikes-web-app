@@ -14,7 +14,7 @@ import { addDays, dayKey } from "../src/lib/dates";
 import { CLEANING_FEE_CENTS, FREE_TEST_DAYS, RENTAL_RATE_CENTS, rentalQuote } from "../src/lib/pricing";
 
 const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is not set");
+if (!url) { console.log("DATABASE_URL not set, skipping seed"); process.exit(0); }
 const client = postgres(url, { max: 1 });
 const db = drizzle(client, { schema });
 const demo = process.argv.includes("--demo");

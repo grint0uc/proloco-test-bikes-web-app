@@ -11,12 +11,12 @@ export default async function LoginPage() {
   return (
     <main className="login">
       <section className="login-art" aria-hidden="true">
-        <img src="/brand/proloco-papir.svg" alt="" style={{ height: 24, width: "auto" }} />
-        <div style={{ position: "relative", zIndex: 1 }}>
+        <img src="/brand/proloco-papir.svg" alt="" style={{ height: 24, width: "auto", justifySelf: "start" }} />
+        <img className="bike" src="/bikes/spark-rc-hero.webp" alt="" />
+        <div>
           <h1 className="display">Testna kolesa SCOTT</h1>
           <p className="data" style={{ marginTop: 14 }}>Za trgovce SKM · Prvi 3 dnevi brezplačno</p>
         </div>
-        <img className="bike" src="/bikes/spark-rc-hero.webp" alt="" />
       </section>
       <section className="login-form">
         <ActionForm action={login}>
