@@ -48,8 +48,8 @@ Next.js 16 (App Router, server actions), React 19 and TypeScript. Data lives in 
    - `CRON_SECRET`: any random string.
    - `APP_URL`: the production URL, used in e-mails.
    - Optional: `RESEND_API_KEY`, `EMAIL_FROM` (a sender on a domain verified in Resend), `ADMIN_NOTIFY_EMAIL`.
-5. Deploy. The build runs the database migrations (`scripts/migrate.ts`) before `next build`.
-6. Create the first administrator and load the catalog once. Run this from a machine that has the Neon connection string:
+5. Deploy. The build runs the database migrations (`scripts/migrate.ts`) and the seed before `next build`.
+6. Create the first administrator and load the catalog. Either set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before the first deploy (the build runs `scripts/seed.ts`, which does nothing once they exist; remove `ADMIN_PASSWORD` afterwards), or run it once from a machine that has the Neon connection string:
 
    ```bash
    DATABASE_URL="postgres://…" ADMIN_EMAIL="you@prolocotrade.si" ADMIN_PASSWORD="…" npm run db:seed
