@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="admin">
       <aside className="admin-side">
-        <Link href="/admin" className="logo" aria-label="Skrbništvo"><Lockup dark height={16} /></Link>
+        <Link href="/admin" className="logo" aria-label="Skrbništvo"><Lockup dark height={14} /></Link>
         <AdminNav counts={{ late: late.n, service: service.n, orders: orders.n }} />
         <div className="side-foot">
           <Link href="/">Pogled trgovca</Link>

@@ -153,12 +153,16 @@ table { font-variant-numeric: tabular-nums; }
   padding: 14px var(--gutter);
   background: var(--papir); border-bottom: 1px solid var(--kamen);
 }
-.lockup { display: inline-flex; align-items: center; gap: calc(var(--h) * 0.5); }
+/* Proloco caps are 100/176 of its box; SCOTT letters are 21.2/49 of theirs.
+   SCOTT at 1.12× the Proloco height puts its letters at 0.85× Proloco cap height,
+   and both marks are centred in their boxes, so the shared centre line holds. */
+.lockup { display: inline-flex; align-items: center; gap: calc(var(--h) * 0.55); }
 .lockup img { height: var(--h); width: auto; display: block; }
-.lockup img.scott { height: calc(var(--h) * 1.05); }
-.lockup > span { font: 500 calc(var(--h) * 0.8)/1 var(--font-body); color: var(--siva); }
-.lockup.dark img.scott { filter: invert(1) brightness(0.95); }
+.lockup img.scott { height: calc(var(--h) * 1.12); }
+.lockup > span { font: 400 calc(var(--h) * 0.75)/1 var(--font-body); color: var(--siva); transform: translateY(-0.04em); }
 .lockup.dark > span { color: var(--siva-t); }
+@media (max-width: 480px) { .shell-top .lockup { --h: 15px !important; } }
+@media (max-width: 360px) { .shell-top .lockup { --h: 12px !important; } .shell-top { gap: 10px 12px; } }
 .shell-nav { display: flex; gap: 4px; margin-left: 8px; }
 .shell-nav a {
   position: relative; white-space: nowrap; padding: 8px 12px; border-radius: var(--radius);
