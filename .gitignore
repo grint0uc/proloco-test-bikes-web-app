@@ -8,3 +8,5 @@ next-env.d.ts
 .vercel
 .impeccable/config.local.json
 .env*
+
+__pycache__/
