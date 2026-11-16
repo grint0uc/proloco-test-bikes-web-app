@@ -7,7 +7,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Testna kolesa, Proloco Trade × SCOTT", template: "%s, Proloco Trade × SCOTT" },
   description: "Rezervacija testnih koles SCOTT in opreme za dogodke za trgovce SKM.",
-  icons: { icon: "/brand/mark-turkiz.svg" },
+  icons: {
+    icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }, { url: "/brand/favicon-512.png", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180" }],
+  },
   robots: { index: false, follow: false },
 };
 
