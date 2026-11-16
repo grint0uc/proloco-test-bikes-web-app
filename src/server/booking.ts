@@ -4,6 +4,7 @@ import { db, type Tx } from "@/db";
 import { blocks, damages, inspections, items, loans, settings, workOrderLines, workOrders, type Item } from "@/db/schema";
 import { availableQuantity, occupancyOf, type Occupancy } from "@/lib/availability";
 import { dayCount, dayKey } from "@/lib/dates";
+import { period } from "@/lib/format";
 import { CLEANING_FEE_CENTS, FREE_TEST_DAYS, RENTAL_RATE_CENTS, lateDays, rentalQuote } from "@/lib/pricing";
 
 export class BookingError extends Error {}
@@ -33,10 +34,11 @@ export async function catalogData(from = dayKey()) {
   return { items: itemRows, occupancy, blocks: blockRows, today };
 }
 
+export type ReserveLine = { itemId: string; quantity: number; startDay: string; endDay: string };
 type ReserveInput = {
   dealerId: string | null;
-  lines: { itemId: string; quantity: number }[];
-  startDay: string; endDay: string;
+  /** Each line carries its own dates; the same item may appear on several lines that do not overlap. */
+  lines: ReserveLine[];
   company: string; contact: string; phone: string; email: string; notes: string;
   deliveryMode: "pickup" | "post" | "self"; deliveryAddress: string;
   expectedPenaltyRateCents?: number;
@@ -44,35 +46,42 @@ type ReserveInput = {
 
 export async function reserve(input: ReserveInput) {
   const today = dayKey();
-  if (input.startDay < today) throw new BookingError("Prevzem ne more biti v preteklosti.");
-  if (input.endDay < input.startDay) throw new BookingError("Zadnji dan mora biti isti ali poznejši od dneva prevzema.");
-  if (dayCount(input.startDay, input.endDay) > 60) throw new BookingError("Rezervacija lahko traja največ 60 dni.");
+  if (!input.lines.length) throw new BookingError("Izberite vsaj en artikel.");
+  for (const l of input.lines) {
+    if (l.startDay < today) throw new BookingError("Prevzem ne more biti v preteklosti.");
+    if (l.endDay < l.startDay) throw new BookingError("Zadnji dan mora biti isti ali poznejši od dneva prevzema.");
+    if (dayCount(l.startDay, l.endDay) > 60) throw new BookingError("Rezervacija lahko traja največ 60 dni.");
+  }
   if (input.deliveryMode === "post" && input.deliveryAddress.trim().length < 10) throw new BookingError("Za pošiljanje vpišite ulico, poštno številko in kraj.");
   const rate = await penaltyRate();
   if (!rate) throw new BookingError("Skrbnik še ni nastavil tarife za zamude. Rezervacija trenutno ni mogoča.");
   if (input.expectedPenaltyRateCents !== undefined && input.expectedPenaltyRateCents !== rate) throw new BookingError("Tarifa za zamude se je spremenila. Osvežite stran in ponovno potrdite pogoje.");
   const ids = [...new Set(input.lines.map((l) => l.itemId))];
-  if (!ids.length || ids.length !== input.lines.length) throw new BookingError("Izberite vsaj en artikel.");
+  const from = input.lines.reduce((min, l) => (l.startDay < min ? l.startDay : min), input.lines[0].startDay);
 
   const groupId = crypto.randomUUID();
   await db.transaction(async (tx) => {
     // Row locks serialise concurrent bookings of the same items.
     const locked = await tx.select().from(items).where(inArray(items.id, ids)).for("update");
     if (locked.length !== ids.length) throw new BookingError("Artikel ni več v ponudbi. Osvežite stran.");
-    const occupancy = await occupancyFor(tx, ids, input.startDay, today);
+    const occupancy = await occupancyFor(tx, ids, from, today);
     const blockRows = await tx.select({ itemId: blocks.itemId, startDay: blocks.startDay, endDay: blocks.endDay }).from(blocks).where(and(inArray(blocks.itemId, ids), isNull(blocks.cancelledAt)));
-    const days = dayCount(input.startDay, input.endDay);
     for (const line of input.lines) {
       const item = locked.find((i) => i.id === line.itemId)!;
-      const quantity = item.type === "bike" ? 1 : line.quantity;
-      if (!Number.isInteger(quantity) || quantity < 1) throw new BookingError(`Količina za ${item.name} ni veljavna.`);
-      const free = availableQuantity(item, occupancy, blockRows, input.startDay, input.endDay);
-      if (free < quantity) throw new BookingError(free ? `${item.name}: v tem terminu je prostih le ${free}.` : `${item.name} v tem terminu ni na voljo.`);
       const bike = item.type === "bike";
+      const quantity = bike ? 1 : line.quantity;
+      const label = bike && item.size ? `${item.name}, ${item.size}` : item.name;
+      if (!Number.isInteger(quantity) || quantity < 1) throw new BookingError(`Količina za ${label} ni veljavna.`);
+      const free = availableQuantity(item, occupancy, blockRows, line.startDay, line.endDay);
+      const when = period(line.startDay, line.endDay);
+      if (free < quantity) throw new BookingError(free ? `${label}: ${when} je prostih le ${free}.` : `${label}: ${when} ni na voljo.`);
+      // Later lines of the same booking see this one as taken.
+      occupancy.push({ itemId: item.id, startDay: line.startDay, endDay: line.endDay, quantity });
+      const days = dayCount(line.startDay, line.endDay);
       await tx.insert(loans).values({
         groupId, itemId: item.id, quantity, dealerId: input.dealerId,
         company: input.company, contact: input.contact, phone: input.phone, email: input.email, notes: input.notes,
-        startDay: input.startDay, endDay: input.endDay, status: "reserved",
+        startDay: line.startDay, endDay: line.endDay, status: "reserved",
         deliveryMode: input.deliveryMode, deliveryAddress: input.deliveryMode === "pickup" ? "" : input.deliveryAddress,
         shippingFeeCents: input.deliveryMode === "post" ? null : 0,
         rentalFeeCents: bike ? rentalQuote(days).cents : 0,

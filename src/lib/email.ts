@@ -25,17 +25,22 @@ async function send(to: string, subject: string, text: string) {
 }
 
 /** Sends one e-mail per audience for a reservation group. Failures are logged, never thrown. */
-export async function notifyGroup(groupId: string, kind: Kind) {
+export async function notifyGroup(groupId: string, kind: Kind, startDay?: string) {
   const all = await db.select({ loan: loans, item: items }).from(loans).innerJoin(items, eq(items.id, loans.itemId)).where(eq(loans.groupId, groupId));
-  const rows = all.filter((r) => (kind === "cancelled" ? r.loan.status === "cancelled" : r.loan.status === "reserved" || kind === "confirmed"));
+  const rows = all
+    .filter((r) => (kind === "cancelled" ? r.loan.status === "cancelled" : r.loan.status === "reserved" || kind === "confirmed"))
+    .filter((r) => !startDay || r.loan.startDay === startDay)
+    .sort((a, b) => a.loan.startDay.localeCompare(b.loan.startDay));
   if (!rows.length) return;
   const first = rows[0].loan;
-  const lines = rows.map(({ loan, item }) => `• ${item.name}${item.size ? `, ${item.size}` : ""} (${item.code})${item.type === "event" ? `, ${pieces(loan.quantity)}` : ""}`);
+  const from = first.startDay;
+  const to = rows.reduce((max, r) => (r.loan.endDay > max ? r.loan.endDay : max), first.endDay);
+  const lines = rows.map(({ loan, item }) => `• ${item.name}${item.size ? `, ${item.size}` : ""} (${item.code})${item.type === "event" ? `, ${pieces(loan.quantity)}` : ""}: ${period(loan.startDay, loan.endDay)}`);
   const title = TITLES[kind];
   const body = [
     `${title}`,
     "",
-    `Termin: ${period(first.startDay, first.endDay)} (oba dneva vključena)`,
+    "Termini veljajo s prvim in zadnjim dnem vred.",
     `Trgovina: ${first.company}${first.contact ? `, ${first.contact}` : ""}`,
     `Prevzem: ${DELIVERY[first.deliveryMode]}`,
     ...(first.deliveryAddress ? [`Naslov dostave: ${first.deliveryAddress}`] : []),
@@ -54,7 +59,7 @@ export async function notifyGroup(groupId: string, kind: Kind) {
     `${process.env.APP_URL ?? ""}/rezervacije`,
     "Proloco Trade d.o.o., Cesta na Rupo 49, 4000 Kranj",
   ].join("\n");
-  const subject = `${title}: ${period(first.startDay, first.endDay)}`;
+  const subject = `${title}: ${period(from, to)}`;
   const recipients = [first.email, process.env.ADMIN_NOTIFY_EMAIL].filter((v): v is string => !!v);
   for (const recipient of recipients) {
     let status: "sent" | "failed" | "skipped" = "skipped", error = "";

@@ -40,9 +40,12 @@ export async function changePassword(_: ActionState, data: FormData): Promise<Ac
 }
 
 const reserveSchema = z.object({
-  startDay: z.string().refine(isDay, "Izberite veljaven datum prevzema."),
-  endDay: z.string().refine(isDay, "Izberite veljaven zadnji dan."),
-  lines: z.array(z.object({ itemId: z.string().uuid(), quantity: z.number().int().min(1).max(500) })).min(1, "Izberite vsaj en artikel.").max(40),
+  lines: z.array(z.object({
+    itemId: z.string().uuid(),
+    quantity: z.number().int().min(1).max(500),
+    startDay: z.string().refine(isDay, "Izberite veljaven datum prevzema."),
+    endDay: z.string().refine(isDay, "Izberite veljaven zadnji dan."),
+  })).min(1, "Izberite vsaj en artikel.").max(40),
   company: z.string().min(1, "Vpišite naziv trgovine.").max(200),
   contact: z.string().min(1, "Vpišite kontaktno osebo.").max(200),
   phone: z.string().min(6, "Vpišite telefon.").max(60),
@@ -57,11 +60,11 @@ const reserveSchema = z.object({
 export async function reserveAction(_: ActionState, data: FormData): Promise<ActionState> {
   const user = await requireUser();
   const lines = String(data.get("lines") ?? "").split(",").filter(Boolean).map((part) => {
-    const [itemId, q] = part.split(":");
-    return { itemId, quantity: Number(q || 1) };
+    const [itemId, q, startDay, endDay] = part.split(":");
+    return { itemId, quantity: Number(q || 1), startDay, endDay };
   });
   const parsed = reserveSchema.safeParse({
-    startDay: str(data, "startDay"), endDay: str(data, "endDay"), lines,
+    lines,
     company: str(data, "company"), contact: str(data, "contact"), phone: str(data, "phone"), email: str(data, "email"),
     notes: str(data, "notes"), deliveryMode: str(data, "deliveryMode") || "pickup", deliveryAddress: str(data, "deliveryAddress"),
     expectedPenaltyRateCents: Number(data.get("expectedPenaltyRateCents")), accepted: data.get("accepted") === "on",

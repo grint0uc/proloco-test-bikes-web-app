@@ -23,11 +23,12 @@
   --amber-wash: #f2ecd0;
 
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* Two typefaces only: "mono" data labels use Inter with tabular figures. */
+  --font-mono: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-body: "Inter Variable", "Inter", system-ui, sans-serif;
 
-  --radius: 6px;
-  --radius-lg: 10px;
+  --radius: 4px;
+  --radius-lg: 4px;
   --shadow: 0 1px 2px rgb(30 31 34 / 0.06), 0 8px 24px -12px rgb(30 31 34 / 0.18);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --gutter: clamp(16px, 3vw, 40px);
@@ -73,6 +74,7 @@ table { font-variant-numeric: tabular-nums; }
   color: var(--muted);
 }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.data { font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .small { font-size: 0.8125rem; }
 .prose { max-width: 68ch; }

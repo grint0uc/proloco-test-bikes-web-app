@@ -143,10 +143,10 @@ export async function adminReserve(_: ActionState, d: FormData): Promise<ActionS
     company ||= u.company; contact ||= u.contact; phone ||= u.phone; email ||= u.email;
   }
   if (!company) return { error: "Izberite trgovca ali vpišite naziv stranke." };
-  const lines = d.getAll("itemId").map(String).filter(Boolean).map((itemId) => ({ itemId, quantity: Math.max(1, Number(d.get(`q-${itemId}`) || 1)) }));
   const startDay = str(d, "startDay"), endDay = str(d, "endDay");
   if (!isDay(startDay) || !isDay(endDay)) return { error: "Izberite veljaven termin." };
-  const r = await guard(() => reserve({ dealerId, lines, startDay, endDay, company, contact, phone, email, notes: str(d, "notes"), deliveryMode: (str(d, "deliveryMode") || "pickup") as "pickup", deliveryAddress: str(d, "deliveryAddress") }));
+  const lines = d.getAll("itemId").map(String).filter(Boolean).map((itemId) => ({ itemId, quantity: Math.max(1, Number(d.get(`q-${itemId}`) || 1)), startDay, endDay }));
+  const r = await guard(() => reserve({ dealerId, lines, company, contact, phone, email, notes: str(d, "notes"), deliveryMode: (str(d, "deliveryMode") || "pickup") as "pickup", deliveryAddress: str(d, "deliveryAddress") }));
   if (typeof r !== "string") return r;
   await notifyGroup(r, "confirmed");
   revalidatePath("/admin", "layout");

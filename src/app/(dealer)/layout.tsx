@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { CalendarDays, ChevronDown, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { CalendarDays, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { db } from "@/db";
 import { loans } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { logout } from "@/app/actions";
 import { DealerNav } from "@/components/dealer-nav";
-import { Lockup } from "@/components/lockup";
+import "./dealer.css";
 
 export default async function DealerLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -16,14 +16,17 @@ export default async function DealerLayout({ children }: { children: React.React
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
     <>
-      <header className="shell-top">
-        <Link href="/" className="logo" aria-label="Proloco Trade × SCOTT, testna kolesa"><Lockup /></Link>
+      <header className="d-top">
+        <Link href="/" className="d-brand" aria-label="Proloco Trade in SCOTT, testna kolesa">
+          <img src="/brand/mark-turkiz-tight.svg" alt="" />
+          <span className="d-rule" aria-hidden />
+          <img src="/brand/scott-icon-papir.svg" alt="" />
+        </Link>
         <Suspense><DealerNav open={open.n} /></Suspense>
-        <div className="shell-user">
-          <button className="account" popoverTarget="account-menu" aria-label={`Račun: ${name}`}>
-            <span className="avatar" aria-hidden>{initials}</span>
-            <span className="account-name">{name}</span>
-            <ChevronDown size={16} aria-hidden />
+        <div className="d-account">
+          <button className="d-account-btn" popoverTarget="account-menu" aria-label={`Meni in račun: ${name}`}>
+            <span className="d-avatar" aria-hidden>{initials}</span>
+            <span className="d-account-name">{name}</span>
           </button>
           <div id="account-menu" popover="auto" className="menu">
             <div className="menu-head"><b>{name}</b><span>{user.email}</span></div>
@@ -35,9 +38,9 @@ export default async function DealerLayout({ children }: { children: React.React
         </div>
       </header>
       {children}
-      <footer className="footer">
-        <span>Proloco Trade d.o.o., Cesta na Rupo 49, 4000 Kranj · <a href="mailto:info@prolocotrade.si">info@prolocotrade.si</a></span>
-        <img className="mark" src="/brand/mark-petrol.svg" alt="" />
+      <footer className="d-footer">
+        <span>Proloco Trade d.o.o., Cesta na Rupo 49, 4000 Kranj</span>
+        <a href="mailto:info@prolocotrade.si">info@prolocotrade.si</a>
       </footer>
     </>
   );

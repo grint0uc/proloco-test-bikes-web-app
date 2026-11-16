@@ -46,8 +46,8 @@ export default async function MyBookingsPage({ searchParams }: { searchParams: P
                 <div className="stack" style={{ gap: 6 }}>
                   <LoanStatus loan={loan} />
                   <h2 className="title">{item.name}</h2>
-                  <p className="data">{item.type === "bike" ? `Vel. ${item.size} · ${item.code}` : `${pieces(loan.quantity)} · ${item.code}`}</p>
-                  <p>{period(loan.startDay, loan.endDay)} <span className="muted">· {days(dayCount(loan.startDay, loan.endDay))}</span></p>
+                  <p className="data">{item.type === "bike" ? `Vel. ${item.size}, ${item.code}` : `${pieces(loan.quantity)}, ${item.code}`}</p>
+                  <p>{period(loan.startDay, loan.endDay)} <span className="muted">({days(dayCount(loan.startDay, loan.endDay))})</span></p>
                   <SnapshotNote snapshot={loan.damageSnapshot} />
                   {order && <WorkOrderNote order={order} lines={lines.filter((l) => l.orderId === order.id)} />}
                 </div>

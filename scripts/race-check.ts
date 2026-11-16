@@ -12,7 +12,7 @@ import { reserve } from "../src/server/booking";
 const [bike] = await db.select().from(items).where(and(eq(items.type, "bike"), eq(items.code, "425582-M")));
 const day = addDays(dayKey(), 20);
 const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => reserve({
-  dealerId: null, lines: [{ itemId: bike.id, quantity: 1 }], startDay: day, endDay: day,
+  dealerId: null, lines: [{ itemId: bike.id, quantity: 1, startDay: day, endDay: day }],
   company: `Race ${i}`, contact: "", phone: "", email: "", notes: "", deliveryMode: "pickup", deliveryAddress: "",
 })));
 const ok = results.filter((r) => r.status === "fulfilled").length;

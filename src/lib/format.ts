@@ -1,4 +1,4 @@
-import { TIME_ZONE } from "./dates";
+import { TIME_ZONE, weekday } from "./dates";
 
 const eur = new Intl.NumberFormat("sl-SI", { style: "currency", currency: "EUR" });
 export const money = (cents: number) => eur.format(cents / 100);
@@ -29,3 +29,14 @@ export function plural(n: number, one: string, two: string, few: string, many: s
 export const days = (n: number) => `${n} ${plural(n, "dan", "dneva", "dnevi", "dni")}`;
 export const pieces = (n: number) => `${n} ${plural(n, "kos", "kosa", "kosi", "kosov")}`;
 export const bikes = (n: number) => `${n} ${plural(n, "kolo", "kolesi", "kolesa", "koles")}`;
+
+/** "19. 11. do 23. 11." for cards and lists. */
+export const shortPeriod = (from: string, to: string) => (from === to ? dayShort(from) : `${dayShort(from)} do ${dayShort(to)}`);
+
+const WEEKDAYS = ["pon", "tor", "sre", "čet", "pet", "sob", "ned"];
+const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "avg", "sep", "okt", "nov", "dec"];
+/** "čet, 19. nov" */
+export const dayWeek = (day: string) => `${WEEKDAYS[weekday(day)]}, ${Number(day.slice(8))}. ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+/** "čet, 19. nov do pon, 23. nov" for the checkout, where the weekday matters for pick-up. */
+export const weekPeriod = (from: string, to: string) => (from === to ? dayWeek(from) : `${dayWeek(from)} do ${dayWeek(to)}`);
+export const items = (n: number) => `${n} ${plural(n, "artikel", "artikla", "artikli", "artiklov")}`;

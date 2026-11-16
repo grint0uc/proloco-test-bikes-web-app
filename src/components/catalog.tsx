@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Info, Minus, Plus, Search, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Info, Minus, Plus, X } from "lucide-react";
 import { availableQuantity, stockOf, type BlockRange, type Occupancy } from "@/lib/availability";
 import { addDays, dayCount, weekday } from "@/lib/dates";
-import { bikes as bikesLabel, dayLong, dayShort, days as daysLabel, money, period, pieces } from "@/lib/format";
+import { bikes as bikesLabel, dayShort, days as daysLabel, items as itemsLabel, money, pieces, shortPeriod } from "@/lib/format";
 import { FREE_TEST_DAYS, RENTAL_RATE_CENTS, rentalQuote } from "@/lib/pricing";
+import { cartQuery, readCart, writeCart, type Cart, type CartLine } from "@/lib/cart";
+import { sortUnits, unitLabels } from "@/lib/units";
 import type { CatalogItem } from "@/server/booking";
-import { Thumb } from "./thumb";
 
 type Props = {
   type: "bike" | "event";
@@ -16,285 +16,354 @@ type Props = {
   occupancy: Occupancy[];
   blocks: BlockRange[];
   today: string;
-  from: string;
-  to: string;
   penaltyRateCents: number;
 };
 
-const STRIP_DAYS = 14;
-const STORE = "plc-izbor";
-type Selection = Record<string, number>;
+type Group = { key: string; name: string; category: string; image: string; units: CatalogItem[] };
+type Panel = { itemId: string; mode: "add" | "edit" | "info"; edit: string | null; from: string | null; to: string | null; month: string; quantity: number };
 
-function readSelection(): Selection {
-  try { return JSON.parse(localStorage.getItem(STORE) || "{}") as Selection; } catch { return {}; }
-}
-function writeSelection(s: Selection) {
-  try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* private mode: selection lives in memory only */ }
-}
+const MAX_DAYS = 60;
+const newKey = () => Math.random().toString(36).slice(2, 10);
 
-export function Catalog({ type, items, occupancy, blocks, today, from: initialFrom, to: initialTo, penaltyRateCents }: Props) {
-  const router = useRouter();
-  const [from, setFrom] = useState(initialFrom);
-  const [to, setTo] = useState(initialTo);
-  const [selection, setSelection] = useState<Selection>({});
+export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCents }: Props) {
+  const [cart, setCart] = useState<Cart>({ lines: [] });
   const [category, setCategory] = useState("");
-  const [query, setQuery] = useState("");
-  const [detail, setDetail] = useState<CatalogItem | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [priceInfo, setPriceInfo] = useState(false);
 
-  useEffect(() => { setSelection(readSelection()); }, []);
-  const updateSelection = (next: Selection) => { setSelection(next); writeSelection(next); };
+  useEffect(() => { setCart(readCart()); }, []);
+  const save = (next: Cart) => { setCart(next); writeCart(next); };
 
-  const rangeOk = from >= today && to >= from;
-  const span = rangeOk ? dayCount(from, to) : 0;
-  const setRange = (f: string, t: string) => {
-    setFrom(f); setTo(t);
-    router.replace(`?od=${f}&do=${t}`, { scroll: false });
-  };
-
-  const free = (item: CatalogItem, f = from, t = to) => availableQuantity({ ...item, deletedAt: null }, occupancy, blocks, f, t);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const ofType = items.filter((i) => i.type === type);
-  const categories = [...new Set(ofType.map((i) => i.category))].sort((a, b) => a.localeCompare(b, "sl"));
-  const q = query.trim().toLowerCase();
-  const shown = ofType
-    .filter((i) => !category || i.category === category)
-    .filter((i) => !q || `${i.name} ${i.size} ${i.category}`.toLowerCase().includes(q));
+  const labels = useMemo(() => unitLabels(items.filter((i) => i.type === "bike")), [items]);
+  const groups = useMemo(() => groupItems(items, type), [items, type]);
+  const groupOf = useMemo(() => {
+    const all = [...groupItems(items, "bike"), ...groupItems(items, "event")];
+    return new Map(all.flatMap((g) => g.units.map((u) => [u.id, g] as const)));
+  }, [items]);
+  const categories = [...new Set(groups.map((g) => g.category))].sort((a, b) => a.localeCompare(b, "sl"));
+  const shown = groups.filter((g) => !category || g.category === category);
 
-  const chosen = Object.entries(selection).map(([id, n]) => ({ item: byId.get(id), n })).filter((l): l is { item: CatalogItem; n: number } => !!l.item);
-  const bikeCount = chosen.filter((l) => l.item.type === "bike").length;
-  const conflicts = chosen.filter((l) => !rangeOk || free(l.item) < l.n);
-  const quote = rentalQuote(span, bikeCount);
-  const checkoutHref = `/potrditev?od=${from}&do=${to}&izbor=${chosen.map((l) => `${l.item.id}:${l.n}`).join(",")}`;
-  const canCheckout = chosen.length > 0 && conflicts.length === 0 && rangeOk && penaltyRateCents > 0;
+  const lines = cart.lines.filter((l) => byId.has(l.itemId));
+  const unitLabel = (item: CatalogItem, quantity = 1) => (item.type === "bike" ? labels.get(item.id) || item.size || "Kolo" : pieces(quantity));
 
-  const toggle = (item: CatalogItem) => {
-    const next = { ...selection };
-    if (next[item.id]) delete next[item.id]; else next[item.id] = 1;
-    updateSelection(next);
+  // Free quantity on a day from bookings and blocks, and how much of it this cart already uses.
+  const realFree = (item: CatalogItem, day: string) => availableQuantity({ ...item, deletedAt: null }, occupancy, blocks, day, day);
+  const cartUse = (itemId: string, day: string, except: string | null) =>
+    lines.filter((l) => l.itemId === itemId && l.key !== except && l.startDay <= day && l.endDay >= day).reduce((n, l) => n + l.quantity, 0);
+  const lineOk = (l: CartLine) => {
+    const item = byId.get(l.itemId);
+    if (!item || l.startDay < today || l.endDay < l.startDay) return false;
+    for (let d = l.startDay; d <= l.endDay; d = addDays(d, 1)) if (realFree(item, d) - cartUse(l.itemId, d, l.key) < l.quantity) return false;
+    return true;
   };
-  const setQty = (item: CatalogItem, n: number) => updateSelection({ ...selection, [item.id]: Math.max(1, n) });
+  const fee = (l: CartLine) => (byId.get(l.itemId)?.type === "bike" ? rentalQuote(dayCount(l.startDay, l.endDay)).cents : 0);
+  const total = lines.reduce((n, l) => n + fee(l), 0);
+  const badLines = lines.filter((l) => !lineOk(l));
+  const canCheckout = lines.length > 0 && badLines.length === 0 && penaltyRateCents > 0;
+  const checkoutHref = `/potrditev?izbor=${cartQuery(lines)}`;
+  const bikeLines = lines.filter((l) => byId.get(l.itemId)?.type === "bike").length;
+  const countLabel = bikeLines === lines.length ? bikesLabel(lines.length) : itemsLabel(lines.length);
 
-  const heading = type === "bike" ? "Testna kolesa" : "Oprema za dogodke";
-  const stockLine = type === "bike" ? bikesLabel(ofType.length) : `${ofType.length} artiklov, ${pieces(ofType.reduce((n, i) => n + stockOf(i), 0))}`;
+  const sortedLines = (filter: (l: CartLine) => boolean) => lines.filter(filter).sort((a, b) => a.startDay.localeCompare(b.startDay));
+  const remove = (key: string) => save({ ...cart, lines: cart.lines.filter((l) => l.key !== key) });
+  const lastRange = cart.last && cart.last.startDay >= today ? cart.last : null;
+
+  const openAdd = (item: CatalogItem) => setPanel({
+    itemId: item.id, mode: "add", edit: null, quantity: 1,
+    from: lastRange?.startDay ?? null, to: lastRange?.endDay ?? null,
+    month: (lastRange?.startDay ?? today).slice(0, 7),
+  });
+  const openEdit = (l: CartLine) => setPanel({ itemId: l.itemId, mode: "edit", edit: l.key, quantity: l.quantity, from: l.startDay, to: l.endDay, month: (l.startDay < today ? today : l.startDay).slice(0, 7) });
+  const openInfo = (g: Group) => {
+    const own = lines.find((l) => g.units.some((u) => u.id === l.itemId));
+    const unit = (own && byId.get(own.itemId)) || g.units.find((u) => u.active) || g.units[0];
+    setPanel({ itemId: unit.id, mode: "info", edit: null, quantity: 1, from: null, to: null, month: today.slice(0, 7) });
+  };
+
+  const lineRow = (l: CartLine, withMark: boolean) => {
+    const item = byId.get(l.itemId)!;
+    const label = unitLabel(item, l.quantity);
+    const ok = lineOk(l);
+    return (
+      <li key={l.key}>
+        {withMark && <Check size={16} strokeWidth={2.5} className="ok" aria-hidden />}
+        <b>{label}</b>
+        <button type="button" className={`d-date${ok ? "" : " bad"}`} onClick={() => openEdit(l)}
+          aria-label={`Spremeni termin za ${item.name}, ${label}: ${shortPeriod(l.startDay, l.endDay)}${ok ? "" : ", ni več na voljo"}`}>
+          <CalendarDays size={14} aria-hidden />{shortPeriod(l.startDay, l.endDay)}
+        </button>
+        <button type="button" className="d-x" onClick={() => remove(l.key)} aria-label={`Odstrani ${item.name}, ${label}, ${shortPeriod(l.startDay, l.endDay)}`}><X size={16} /></button>
+      </li>
+    );
+  };
+
+  const cartGroups = [...new Set(lines.map((l) => groupOf.get(l.itemId)?.key))]
+    .map((key) => [...groupOf.values()].find((g) => g.key === key))
+    .filter((g): g is Group => !!g);
+  const priceNote = `${daysLabel(FREE_TEST_DAYS)} brezplačno, nato ${money(RENTAL_RATE_CENTS)} na kolo na dan.`;
 
   return (
     <>
-      <div className="dateband" role="group" aria-label="Termin testa">
-        <label><span>Prevzem</span><input type="date" value={from} min={today} onChange={(e) => { const f = e.target.value; if (f) setRange(f, to < f ? f : to); }} /></label>
-        <ArrowRight size={18} aria-hidden style={{ marginTop: 14, opacity: 0.6 }} />
-        <label><span>Zadnji dan</span><input type="date" value={to} min={from} onChange={(e) => e.target.value && setRange(from, e.target.value)} /></label>
-        <div className="span" aria-live="polite">
-          {rangeOk ? daysLabel(span) : <span className="error">Preverite datume</span>}
-          <small>{rangeOk ? (span <= FREE_TEST_DAYS ? "Brezplačen test" : `${FREE_TEST_DAYS} dni brezplačno, nato ${money(RENTAL_RATE_CENTS)} na dan`) : "Prevzem od danes naprej"}</small>
-        </div>
-      </div>
-
-      <main className={`page${chosen.length ? " has-bar" : ""}`}>
-        <div className="catalog-layout">
-          <div>
-            <div className="page-head">
-              <div>
-                <h1 className="display">{heading}</h1>
-                <p className="data">{stockLine}</p>
+      <main className={`d-page${lines.length ? " has-bar" : ""}`}>
+        <h1 className="d-h1">{type === "bike" ? "Testna kolesa" : "Oprema za dogodke"}</h1>
+        <div className="d-layout">
+          <section className="d-list" aria-label={type === "bike" ? "Kolesa" : "Oprema"}>
+            {categories.length > 1 && (
+              <div className="d-filter" role="group" aria-label="Kategorija">
+                <button type="button" className="d-chip" aria-pressed={!category} onClick={() => setCategory("")}>Vse</button>
+                {categories.map((c) => <button type="button" key={c} className="d-chip" aria-pressed={category === c} onClick={() => setCategory(c === category ? "" : c)}>{c}</button>)}
               </div>
-            </div>
+            )}
+            {shown.map((g) => {
+              const off = g.units.every((u) => !u.active);
+              const own = sortedLines((l) => g.units.some((u) => u.id === l.itemId));
+              return (
+                <article key={g.key} className={`d-card${off ? " off" : ""}`}>
+                  <div className="d-img"><img src={g.image || "/brand/mark-petrol.svg"} alt="" loading="lazy" /></div>
+                  <div className="d-name">
+                    <h2>{g.name}</h2>
+                    <p>{type === "bike" ? g.category : [g.category, pieces(stockOf(g.units[0]))].filter(Boolean).join(", ")}</p>
+                  </div>
+                  <div className="d-actions">
+                    {type === "bike" ? (
+                      <div className="d-sizes" role="group" aria-label={`Velikost za ${g.name}`}>
+                        {g.units.map((u) => {
+                          const has = lines.some((l) => l.itemId === u.id);
+                          const label = unitLabel(u);
+                          return (
+                            <button key={u.id} type="button" className="d-size" aria-pressed={has} disabled={!u.active}
+                              title={!u.active ? u.unavailableReason || "Začasno ni v ponudbi" : undefined}
+                              aria-label={`Velikost ${label}${!u.active ? ", ni v ponudbi" : has ? ", v rezervaciji" : ""}, izberi termin`}
+                              onClick={() => openAdd(u)}>{label}</button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="d-sizes">
+                        <button type="button" className="d-size" disabled={off} aria-pressed={own.length > 0} onClick={() => openAdd(g.units[0])}>Izberi</button>
+                      </div>
+                    )}
+                    <button type="button" className="d-icon" onClick={() => openInfo(g)} title="Razpoložljivost in podrobnosti" aria-label={`Razpoložljivost in podrobnosti: ${g.name}`}><Info size={22} /></button>
+                  </div>
+                  {own.length > 0 && <ul className="d-lines" aria-label={`V rezervaciji: ${g.name}`}>{own.map((l) => lineRow(l, true))}</ul>}
+                </article>
+              );
+            })}
+            {!shown.length && <p className="d-empty">{groups.length ? "V tej kategoriji ni ničesar." : "Ta del ponudbe še ni vpisan."}</p>}
+          </section>
 
-            <div className="toolbar">
-              <label className="search">
-                <Search size={16} aria-hidden />
-                <input className="input" type="search" placeholder={type === "bike" ? "Model ali velikost" : "Šotor, zastava, lok"} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Iskanje" />
-              </label>
-              <div className="chips" role="group" aria-label="Kategorija">
-                <button type="button" className="chip" aria-pressed={!category} onClick={() => setCategory("")}>Vse</button>
-                {categories.map((c) => <button type="button" key={c} className="chip" aria-pressed={category === c} onClick={() => setCategory(c === category ? "" : c)}>{c}</button>)}
-              </div>
-            </div>
-
-            {shown.length ? (
-              <div className="grid">
-                {shown.map((item) => (
-                  <ItemCard key={item.id} item={item} from={from} to={to} rangeOk={rangeOk} today={today}
-                    free={free(item)} stock={stockOf(item)} selected={selection[item.id]}
-                    occupancy={occupancy} blocks={blocks}
-                    onToggle={() => toggle(item)} onQty={(n) => setQty(item, n)} onInfo={() => setDetail(item)} />
+          <aside className="d-cart" aria-labelledby="d-cart-title">
+            <h2 id="d-cart-title">Vaša rezervacija</h2>
+            {lines.length ? (
+              <ul className="d-cart-groups">
+                {cartGroups.map((g) => (
+                  <li key={g.key}>
+                    <b>{g.name}</b>
+                    <ul aria-label={`Termini za ${g.name}`}>{sortedLines((l) => g.units.some((u) => u.id === l.itemId)).map((l) => lineRow(l, false))}</ul>
+                  </li>
                 ))}
-              </div>
+              </ul>
             ) : (
-              <div className="panel empty-state">
-                <p className="title">Ni zadetkov</p>
-                <p className="muted">{ofType.length ? "Spremenite iskanje ali izberite drugo kategorijo." : "Ta del ponudbe še ni vpisan."}</p>
-                {(q || category) && <button className="btn" onClick={() => { setQuery(""); setCategory(""); }}>Počisti filtre</button>}
-              </div>
+              <p className="d-muted">{type === "bike" ? "Izberite velikost pri kolesu." : "Izberite opremo."}</p>
             )}
-          </div>
-
-          <aside className="basket" aria-label="Izbrano">
-            <div className="row between"><h2 className="title">Izbrano</h2><span className="data">{chosen.length ? pieces(chosen.reduce((n, l) => n + l.n, 0)) : ""}</span></div>
-            {chosen.length ? (
-              <div className="basket-items">
-                {chosen.map(({ item, n }) => {
-                  const bad = !rangeOk || free(item) < n;
-                  return (
-                    <div key={item.id} className={`basket-line${bad ? " bad" : ""}`}>
-                      <Thumb src={item.image} />
-                      <div><b>{item.name}</b><span className="data">{item.type === "bike" ? item.size : pieces(n)}{bad ? " · ni na voljo" : ""}</span></div>
-                      <button className="icon-btn" aria-label={`Odstrani ${item.name}`} onClick={() => toggle(item)}><X size={15} /></button>
-                    </div>
-                  );
-                })}
+            <div className="d-total-wrap">
+              <div className="d-total">
+                <span className="d-total-label">Izposoja
+                  <button type="button" className="d-icon sm" aria-label="Kako se obračuna izposoja" aria-expanded={priceInfo} onClick={() => setPriceInfo(!priceInfo)}><Info size={18} /></button>
+                </span>
+                <span>{money(total)}</span>
               </div>
-            ) : (
-              <p className="empty">Izberite kolesa ali opremo. Izbor ostane shranjen, ko preklopite med kolesi in opremo.</p>
-            )}
-            <dl>
-              <div><dt>Termin</dt><dd>{rangeOk ? period(from, to) : "Ni veljaven"}</dd></div>
-              {bikeCount > 0 && <div><dt>Izposoja koles</dt><dd>{quote.cents ? money(quote.cents) : "Brezplačno"}</dd></div>}
-              <div><dt>Zamuda</dt><dd>{penaltyRateCents ? `${money(penaltyRateCents)} na kos in dan` : "Tarifa ni nastavljena"}</dd></div>
-            </dl>
-            {conflicts.length > 0 && <p className="notice bad">Nekateri artikli v tem terminu niso na voljo. Spremenite datume ali jih odstranite.</p>}
-            {!penaltyRateCents && <p className="notice warn">Rezervacije bodo mogoče, ko Proloco nastavi tarifo za zamude.</p>}
-            <Link href={canCheckout ? checkoutHref : "#"} className="btn btn-primary btn-block" aria-disabled={!canCheckout} onClick={(e) => { if (!canCheckout) e.preventDefault(); }}>
-              Nadaljuj na potrditev <ArrowRight size={16} />
-            </Link>
+              {priceInfo && <p className="d-note" role="note">{priceNote}</p>}
+            </div>
+            {badLines.length > 0 && <p className="d-warn">Nekateri termini niso več na voljo. Spremenite jih ali jih odstranite.</p>}
+            {!penaltyRateCents && <p className="d-warn">Rezervacije bodo mogoče, ko Proloco nastavi tarifo za zamude.</p>}
+            <Link href={canCheckout ? checkoutHref : "#"} className="d-primary" aria-disabled={!canCheckout} onClick={(e) => { if (!canCheckout) e.preventDefault(); }}>Nadaljuj</Link>
           </aside>
         </div>
       </main>
 
-      {chosen.length > 0 && (
-        <div className="mobile-bar">
-          <div><b>Izbrano: {chosen.length}</b><small>{rangeOk ? period(from, to) : "Preverite datume"}{conflicts.length ? " · ni na voljo" : ""}</small></div>
-          <Link href={canCheckout ? checkoutHref : "#"} className="btn btn-primary" aria-disabled={!canCheckout} onClick={(e) => { if (!canCheckout) e.preventDefault(); }}>Nadaljuj <ArrowRight size={16} /></Link>
+      {lines.length > 0 && (
+        <div className="d-bar">
+          {priceInfo && <p className="d-note d-bar-note" role="note">{priceNote}</p>}
+          <div className="d-bar-text">
+            <b>{countLabel}</b>
+            <span>Izposoja {money(total)}
+              <button type="button" className="d-icon sm" aria-label="Kako se obračuna izposoja" aria-expanded={priceInfo} onClick={() => setPriceInfo(!priceInfo)}><Info size={17} /></button>
+            </span>
+          </div>
+          <Link href={canCheckout ? checkoutHref : "#"} className="d-primary" aria-disabled={!canCheckout} onClick={(e) => { if (!canCheckout) e.preventDefault(); }}>Nadaljuj</Link>
         </div>
       )}
 
-      <ItemSheet item={detail} onClose={() => setDetail(null)} today={today} from={from} to={to}
-        occupancy={occupancy} blocks={blocks} selected={detail ? !!selection[detail.id] : false}
-        onPick={(f, t) => setRange(f, t)} onToggle={() => detail && toggle(detail)} />
+      <CalendarPanel
+        panel={panel} setPanel={setPanel} today={today} byId={byId} groups={groups} groupOf={groupOf}
+        unitLabel={unitLabel} realFree={realFree} cartUse={cartUse}
+        onConfirm={(p) => {
+          const line: CartLine = { key: p.edit ?? newKey(), itemId: p.itemId, quantity: p.quantity, startDay: p.from!, endDay: p.to! };
+          const next = p.edit ? cart.lines.map((l) => (l.key === p.edit ? line : l)) : [...cart.lines, line];
+          save({ lines: next, last: { startDay: line.startDay, endDay: line.endDay } });
+          setPanel(null);
+        }}
+      />
     </>
   );
 }
 
-function Strip({ item, start, from, to, occupancy, blocks }: { item: CatalogItem; start: string; from: string; to: string; occupancy: Occupancy[]; blocks: BlockRange[] }) {
-  const stock = stockOf(item);
-  return (
-    <div className="stack" style={{ gap: 4 }}>
-      <div className="strip" aria-hidden="true">
-        {Array.from({ length: STRIP_DAYS }, (_, i) => {
-          const day = addDays(start, i);
-          const n = availableQuantity({ ...item, deletedAt: null }, occupancy, blocks, day, day);
-          const cls = [n === 0 ? "busy" : n < stock ? "part" : "", day >= from && day <= to ? "pick" : "", weekday(day) > 4 ? "wknd" : ""].join(" ");
-          return <i key={day} className={cls} title={`${dayShort(day)}: ${n === 0 ? "zasedeno" : item.type === "event" ? `${n} prostih` : "prosto"}`}>{Number(day.slice(8))}</i>;
-        })}
-      </div>
-      <div className="strip-legend"><span>{dayShort(start)}</span><span>{dayShort(addDays(start, STRIP_DAYS - 1))}</span></div>
-    </div>
-  );
+function groupItems(items: CatalogItem[], type: "bike" | "event"): Group[] {
+  const ofType = items.filter((i) => i.type === type);
+  if (type === "event") return ofType.map((i) => ({ key: i.id, name: i.name, category: i.category, image: i.image, units: [i] }));
+  const byName = new Map<string, CatalogItem[]>();
+  for (const i of ofType) byName.set(i.name, [...(byName.get(i.name) ?? []), i]);
+  return [...byName.entries()].map(([name, units]) => {
+    const sorted = sortUnits(units);
+    return { key: `bike:${name}`, name, category: sorted[0].category, image: sorted.find((u) => u.image)?.image ?? "", units: sorted };
+  });
 }
 
-function ItemCard(props: {
-  item: CatalogItem; from: string; to: string; rangeOk: boolean; today: string; free: number; stock: number; selected?: number;
-  occupancy: Occupancy[]; blocks: BlockRange[]; onToggle: () => void; onQty: (n: number) => void; onInfo: () => void;
-}) {
-  const { item, free, stock, selected, rangeOk } = props;
-  const available = rangeOk && free > 0;
-  const status = !item.active ? { cls: "off", text: "Začasno ni v ponudbi" }
-    : !rangeOk ? { cls: "off", text: "Izberite termin" }
-    : free === 0 ? { cls: "taken", text: "V terminu zasedeno" }
-    : item.type === "event" ? { cls: "free", text: `${free} od ${stock} prostih` }
-    : { cls: "free", text: "Prosto v terminu" };
-  const stripStart = props.from >= props.today ? props.from : props.today;
-  return (
-    <article className={`card${selected ? " selected" : ""}${available || selected ? "" : " unavailable"}`}>
-      <div className="card-img">
-        {selected ? <span className="sel" aria-hidden><Check size={15} /></span> : null}
-        <img src={item.image || "/brand/mark-petrol.svg"} alt="" loading="lazy" />
-        <button className="icon-btn info" onClick={props.onInfo} aria-label={`Podrobnosti in koledar: ${item.name}`} title="Podrobnosti"><Info size={18} /></button>
-      </div>
-      <div className="card-body">
-        <h3 className="title">{item.name}</h3>
-        <p className="data">{[item.category, item.type === "bike" ? `Vel. ${item.size}` : item.size].filter((v) => v && v !== "—").join(" · ")}</p>
-        <Strip item={item} start={stripStart} from={props.from} to={props.to} occupancy={props.occupancy} blocks={props.blocks} />
-        <div className="card-foot">
-          <span className={`status ${status.cls}`}>{status.text}</span>
-          {item.type === "event" && selected ? (
-            <div className="row" style={{ gap: 6 }}>
-              <div className="qty">
-                <button aria-label="Manj" onClick={() => (selected > 1 ? props.onQty(selected - 1) : props.onToggle())}><Minus size={14} /></button>
-                <output aria-live="polite">{selected}</output>
-                <button aria-label="Več" disabled={selected >= free} onClick={() => props.onQty(selected + 1)}><Plus size={14} /></button>
-              </div>
-            </div>
-          ) : (
-            <button className={`btn btn-sm${selected ? "" : " btn-primary"}`} disabled={!selected && !available} onClick={props.onToggle} aria-pressed={!!selected}>
-              {selected ? <><Check size={14} />Izbrano</> : <><Plus size={14} />Izberi</>}
-            </button>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function ItemSheet({ item, onClose, today, from, to, occupancy, blocks, selected, onPick, onToggle }: {
-  item: CatalogItem | null; onClose: () => void; today: string; from: string; to: string; occupancy: Occupancy[]; blocks: BlockRange[];
-  selected: boolean; onPick: (from: string, to: string) => void; onToggle: () => void;
+function CalendarPanel({ panel, setPanel, today, byId, groups, groupOf, unitLabel, realFree, cartUse, onConfirm }: {
+  panel: Panel | null;
+  setPanel: (p: Panel | null) => void;
+  today: string;
+  byId: Map<string, CatalogItem>;
+  groups: Group[];
+  groupOf: Map<string, Group>;
+  unitLabel: (item: CatalogItem, quantity?: number) => string;
+  realFree: (item: CatalogItem, day: string) => number;
+  cartUse: (itemId: string, day: string, except: string | null) => number;
+  onConfirm: (p: Panel) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [month, setMonth] = useState(from.slice(0, 7));
-  const [anchor, setAnchor] = useState<string | null>(null);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (item && !d.open) { d.showModal(); setMonth(from.slice(0, 7)); setAnchor(null); }
-    if (!item && d.open) d.close();
-  }, [item, from]);
-  if (!item) return <dialog ref={ref} className="sheet" onClose={onClose} />;
+    if (panel && !d.open) d.showModal();
+    if (!panel && d.open) d.close();
+  }, [panel]);
 
-  const first = `${month}-01`;
-  const lead = weekday(first);
-  const cells = Array.from({ length: 42 }, (_, i) => addDays(first, i - lead));
-  const shift = (n: number) => { const d = new Date(`${first}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(d.toISOString().slice(0, 7)); };
-  const freeOn = (day: string) => availableQuantity({ ...item, deletedAt: null }, occupancy, blocks, day, day);
-  const pick = (day: string) => {
-    if (!anchor || day < anchor) { setAnchor(day); onPick(day, day); } else { onPick(anchor, day); setAnchor(null); }
+  const item = panel ? byId.get(panel.itemId) : undefined;
+  const group = item ? groupOf.get(item.id) : undefined;
+  if (!panel || !item || !group) return <dialog ref={ref} className="d-panel" onClose={() => setPanel(null)} />;
+
+  const bike = item.type === "bike";
+  const qty = panel.quantity;
+  const kindOf = (day: string) => {
+    if (day < today) return "past";
+    const real = realFree(item, day);
+    if (real < qty) return "busy";
+    if (real - cartUse(item.id, day, panel.edit) < qty) return "taken";
+    const { from, to } = panel;
+    if (from && (to ? day >= from && day <= to : day === from)) return day === from || day === to ? "end" : "sel";
+    return "free";
   };
-  const freeInRange = availableQuantity({ ...item, deletedAt: null }, occupancy, blocks, from, to);
-  const specs: [string, string][] = item.type === "bike"
+  const SAID: Record<string, string> = { free: "prosto", sel: "izbrano", end: "izbrano", busy: "zasedeno", taken: "že v vaši rezervaciji", past: "preteklo" };
+
+  const first = `${panel.month}-01`;
+  const lead = weekday(first);
+  const monthDays: string[] = [];
+  for (let d = first; d.slice(0, 7) === panel.month; d = addDays(d, 1)) monthDays.push(d);
+  const shiftMonth = (n: number) => {
+    const d = new Date(`${first}T12:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + n);
+    setPanel({ ...panel, month: d.toISOString().slice(0, 7) });
+  };
+  // First tap sets the start, the second the end; a tap before the start begins again.
+  const pick = (day: string) => {
+    const { from, to } = panel;
+    setPanel(!from || to || day < from ? { ...panel, from: day, to: null } : { ...panel, to: day });
+  };
+
+  const { from, to } = panel;
+  const complete = !!from && !!to;
+  let clash = false;
+  if (complete) for (let d = from!; d <= to!; d = addDays(d, 1)) { const k = kindOf(d); if (k === "past" || k === "busy" || k === "taken") { clash = true; break; } }
+  const span = complete ? dayCount(from!, to!) : 0;
+  const tooLong = span > MAX_DAYS;
+  const blocked = !complete || clash || tooLong;
+  const quote = rentalQuote(span);
+  const note = !from ? "Izberite prvi dan."
+    : !to ? `Prvi dan ${dayShort(from)} Izberite zadnji dan ali isti dan še enkrat.`
+    : clash ? (bike ? "Kolo v izbranem terminu ni na voljo. Izberite drug termin." : "V izbranem terminu ni dovolj prostih kosov.")
+    : tooLong ? `Rezervacija lahko traja največ ${MAX_DAYS} dni.`
+    : `${shortPeriod(from, to)}, ${daysLabel(span)}, ${bike ? `izposoja ${quote.cents ? money(quote.cents) : "brezplačno"}` : pieces(qty)}`;
+  const title = panel.mode === "info" ? "Razpoložljivost" : panel.mode === "edit" ? "Spremenite termin" : "Izberite termin";
+  const monthName = new Intl.DateTimeFormat("sl-SI", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`));
+  const specs: [string, string][] = bike
     ? [["Šifra", item.code], ["Serijska št.", item.serial || "Ni vpisana"], ["Velikost", item.size], ["Kategorija", item.category], ["Pedala", item.pedals || "Ni vpisano"], ["Šifra pedal", item.pedalsCode || "Ni vpisana"]]
     : [["Šifra", item.code], ["Kategorija", item.category], ["Mere", item.size || "Ni vpisano"], ["Zaloga", pieces(stockOf(item))]];
+  const stock = stockOf(item);
 
   return (
-    <dialog ref={ref} className="sheet" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }} aria-labelledby="sheet-title">
-      <div className="sheet-head"><button className="icon-btn" onClick={() => ref.current?.close()} aria-label="Zapri"><X size={20} /></button></div>
-      <div className="sheet-img"><img src={item.image || "/brand/mark-petrol.svg"} alt={item.name} /></div>
-      <div className="sheet-body">
-        <div className="stack" style={{ gap: 8 }}>
-          <h2 id="sheet-title" className="display-sm">{item.name}</h2>
-          {!item.active && item.unavailableReason && <p className="notice warn">{item.unavailableReason}</p>}
+    <dialog ref={ref} className="d-panel" aria-labelledby="d-panel-title" onClose={() => setPanel(null)}
+      onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="d-panel-body">
+        <div className="d-panel-head">
+          <h2 id="d-panel-title">{title}</h2>
+          <button type="button" className="d-icon close" aria-label="Zapri" onClick={() => ref.current?.close()}><X size={22} /></button>
         </div>
-        <dl className="specs">{specs.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        <div className="month">
-          <div className="month-head">
-            <b>{new Intl.DateTimeFormat("sl-SI", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`))}</b>
-            <div className="row" style={{ gap: 2 }}>
-              <button className="icon-btn" aria-label="Prejšnji mesec" onClick={() => shift(-1)} disabled={month <= today.slice(0, 7)}><ChevronLeft size={18} /></button>
-              <button className="icon-btn" aria-label="Naslednji mesec" onClick={() => shift(1)}><ChevronRight size={18} /></button>
+        <label className="d-field">{bike ? "Model" : "Artikel"}
+          <select className="d-select" value={group.key} onChange={(e) => {
+            const g = groups.find((x) => x.key === e.target.value);
+            if (!g) return;
+            const unit = g.units.find((u) => u.active) || g.units[0];
+            setPanel({ ...panel, itemId: unit.id, mode: panel.mode === "edit" ? "add" : panel.mode, edit: null, quantity: 1 });
+          }}>
+            {groups.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+          </select>
+        </label>
+        {bike ? (
+          <div className="d-field" role="group" aria-label="Velikost">
+            <span>Velikost</span>
+            <div className="d-sizes wrap">
+              {group.units.map((u) => (
+                <button key={u.id} type="button" className="d-size" aria-pressed={u.id === item.id} onClick={() => setPanel({ ...panel, itemId: u.id })}>{unitLabel(u)}</button>
+              ))}
             </div>
           </div>
-          <div className="month-grid">
-            {["PON", "TOR", "SRE", "ČET", "PET", "SOB", "NED"].map((d) => <span key={d}>{d}</span>)}
-            {cells.map((day) => {
-              const n = freeOn(day), past = day < today;
-              const cls = [day.slice(0, 7) !== month ? "other" : "", n === 0 && !past ? "busy" : "", day >= from && day <= to ? "pick" : "", day === today ? "today" : ""].join(" ");
-              return <button key={day} className={cls} disabled={past || n === 0} onClick={() => pick(day)} aria-label={`${dayLong(day)}: ${past ? "preteklost" : n === 0 ? "zasedeno" : "prosto"}`}>{Number(day.slice(8))}</button>;
-            })}
+        ) : (
+          <div className="d-field" role="group" aria-label="Količina">
+            <span>Količina</span>
+            <div className="d-qty">
+              <button type="button" aria-label="Manj" disabled={qty <= 1} onClick={() => setPanel({ ...panel, quantity: qty - 1 })}><Minus size={16} /></button>
+              <output aria-live="polite">{qty}</output>
+              <button type="button" aria-label="Več" disabled={qty >= stock} onClick={() => setPanel({ ...panel, quantity: qty + 1 })}><Plus size={16} /></button>
+              <span className="d-muted">od {pieces(stock)}</span>
+            </div>
           </div>
-          <p className="small muted">{anchor ? "Izberite še zadnji dan testa." : "Kliknite prvi in zadnji dan. Za enodnevni test kliknite isti dan dvakrat."}</p>
+        )}
+        {!item.active && <p className="d-warn">{item.unavailableReason || "Začasno ni v ponudbi."}</p>}
+        <div className="d-month">
+          <div className="d-month-head">
+            <button type="button" className="d-icon" aria-label="Prejšnji mesec" disabled={panel.month <= today.slice(0, 7)} onClick={() => shiftMonth(-1)}><ChevronLeft size={20} /></button>
+            <span>{monthName}</span>
+            <button type="button" className="d-icon" aria-label="Naslednji mesec" onClick={() => shiftMonth(1)}><ChevronRight size={20} /></button>
+          </div>
+          <div className="d-week" aria-hidden><span>P</span><span>T</span><span>S</span><span>Č</span><span>P</span><span>S</span><span>N</span></div>
+          <ol className="d-days" aria-label={`${monthName}, ${group.name}${bike ? `, velikost ${unitLabel(item)}` : ""}`}>
+            {Array.from({ length: lead }, (_, i) => <li key={`lead-${i}`} aria-hidden />)}
+            {monthDays.map((day) => {
+              const kind = kindOf(day);
+              const off = kind === "past" || kind === "busy" || kind === "taken";
+              return (
+                <li key={day}>
+                  <button type="button" className={`d-day ${kind}`} disabled={off} onClick={() => pick(day)}
+                    aria-label={`${Number(day.slice(8))}. ${monthName.split(" ")[0]}, ${SAID[kind]}`}>{Number(day.slice(8))}</button>
+                </li>
+              );
+            })}
+          </ol>
+          <ul className="d-legend" aria-label="Legenda">
+            <li><i className="free" aria-hidden />Prosto</li>
+            <li><i className="busy" aria-hidden />Zasedeno</li>
+            <li><i className="sel" aria-hidden />Izbrano</li>
+            <li><i className="taken" aria-hidden />Že v rezervaciji</li>
+          </ul>
         </div>
-        <div className="row between">
-          <span className={`status ${freeInRange ? "free" : "taken"}`}>{period(from, to)}: {freeInRange ? "prosto" : "zasedeno"}</span>
-          <button className={`btn${selected ? "" : " btn-primary"}`} disabled={!selected && !freeInRange} onClick={onToggle}>{selected ? <><Check size={16} />Izbrano</> : <><Plus size={16} />Izberi</>}</button>
-        </div>
+        <dl className="d-specs">{specs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      </div>
+      <div className="d-panel-foot">
+        <p aria-live="polite" className={clash || tooLong ? "d-warn" : "d-muted"}>{note}</p>
+        <button type="button" className="d-primary" disabled={blocked} onClick={() => onConfirm(panel)}>{panel.mode === "edit" ? "Shrani termin" : "Dodaj v rezervacijo"}</button>
       </div>
     </dialog>
   );
