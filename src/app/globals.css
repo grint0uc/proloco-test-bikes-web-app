@@ -437,7 +437,10 @@ dialog.sheet[open] { animation: sheet-in 260ms var(--ease); }
 /* ---------- Admin shell ---------- */
 .admin { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh; }
 .admin-side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; background: var(--oglje); color: var(--papir); overflow-y: auto; }
-.admin-side .logo { margin: 4px 8px 0; }
+/* Same corner block as the dealer header: symbol marks on petrol, flush to the corner. */
+.brand-marks { align-self: flex-start; display: flex; align-items: center; gap: 16px; height: 68px; margin: -20px 0 0 -14px; padding: 0 24px; border-radius: 0 0 4px 0; background: var(--petrol); text-decoration: none; }
+.brand-marks img { height: 32px; width: auto; }
+.brand-marks .rule { width: 1px; height: 28px; background: var(--siva-t); }
 .admin-side nav { display: grid; gap: 2px; }
 .admin-side nav a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius); color: #cfcdc7; text-decoration: none; font-size: 0.9rem; font-weight: 520; }
 .admin-side nav a:hover { background: var(--oglje-2); color: var(--papir); }
@@ -451,6 +454,9 @@ dialog.sheet[open] { animation: sheet-in 260ms var(--ease); }
 @media (max-width: 900px) {
   .admin { grid-template-columns: 1fr; }
   .admin-side { position: static; height: auto; padding: 12px var(--gutter); gap: 12px; }
+  .brand-marks { height: 64px; margin: -12px 0 0 calc(-1 * var(--gutter)); gap: 12px; padding: 0 16px; }
+  .brand-marks img { height: 28px; }
+  .brand-marks .rule { height: 24px; }
   .admin-side nav { display: flex; overflow-x: auto; gap: 4px; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
   .admin-side nav a { white-space: nowrap; }
   .admin-side .side-foot { display: none; }
