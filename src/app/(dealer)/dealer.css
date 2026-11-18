@@ -140,6 +140,19 @@ textarea.d-input { resize: vertical; }
   .d-page.has-bar + .d-bar + .d-panel + .d-footer, .d-page.has-bar ~ .d-footer { padding-bottom: 120px; }
 }
 
+/* Event gear: one range, many items */
+.d-gearbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: -12px 0 0; padding: 12px 0; background: var(--papir); }
+.d-gearbar .d-primary { margin-left: auto; min-height: 48px; }
+.d-date.big { min-height: 48px; padding: 0 16px; border-color: var(--petrol); font-size: 16px; font-weight: 600; }
+.d-gear { display: flex; align-items: center; gap: 16px; }
+.d-free { color: var(--oglje-2); font-size: 14px; white-space: nowrap; }
+.d-free.none { color: var(--red); }
+@media (max-width: 999px) {
+  .d-gearbar .d-primary { flex: 1 1 100%; margin-left: 0; }
+  .d-gearbar .d-date.big { flex: 1 1 100%; justify-content: center; }
+  .d-gear { flex: 1; justify-content: space-between; }
+}
+
 /* ---------- Calendar panel ---------- */
 .d-panel { position: fixed; inset: 0 0 0 auto; width: 440px; max-width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--kamen); background: var(--hl); color: var(--oglje); }
 .d-panel[open] { display: flex; flex-direction: column; }

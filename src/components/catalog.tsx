@@ -31,7 +31,14 @@ export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCent
   const [panel, setPanel] = useState<Panel | null>(null);
   const [priceInfo, setPriceInfo] = useState(false);
 
-  useEffect(() => { setCart(readCart()); }, []);
+  // Event gear is booked together: one range for the event, then quantities for many items.
+  const [gear, setGear] = useState<{ from: string | null; to: string | null; qty: Record<string, number>; picking: boolean }>({ from: null, to: null, qty: {}, picking: false });
+
+  useEffect(() => {
+    const c = readCart();
+    setCart(c);
+    if (c.last && c.last.startDay >= today) setGear((g) => ({ ...g, from: c.last!.startDay, to: c.last!.endDay }));
+  }, [today]);
   const save = (next: Cart) => { setCart(next); writeCart(next); };
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -68,6 +75,30 @@ export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCent
   const sortedLines = (filter: (l: CartLine) => boolean) => lines.filter(filter).sort((a, b) => a.startDay.localeCompare(b.startDay));
   const remove = (key: string) => save({ ...cart, lines: cart.lines.filter((l) => l.key !== key) });
   const lastRange = cart.last && cart.last.startDay >= today ? cart.last : null;
+
+  const gearRange = gear.from && gear.to ? { from: gear.from, to: gear.to } : null;
+  const gearFree = (item: CatalogItem) => {
+    if (!gearRange) return 0;
+    const own = lines.filter((l) => l.itemId === item.id).map((l) => ({ itemId: l.itemId, startDay: l.startDay, endDay: l.endDay, quantity: l.quantity }));
+    return availableQuantity({ ...item, deletedAt: null }, [...occupancy, ...own], blocks, gearRange.from, gearRange.to);
+  };
+  const gearQty = (item: CatalogItem) => Math.min(gear.qty[item.id] ?? 0, gearFree(item));
+  const gearPicked = type === "event" ? items.filter((i) => i.type === "event" && gearQty(i) > 0) : [];
+  const gearCount = gearPicked.reduce((n, i) => n + gearQty(i), 0);
+  const setQty = (item: CatalogItem, n: number) => setGear({ ...gear, qty: { ...gear.qty, [item.id]: Math.max(0, Math.min(n, gearFree(item))) } });
+  const addGear = () => {
+    if (!gearRange || !gearCount) return;
+    let next = [...cart.lines];
+    for (const item of gearPicked) {
+      const quantity = gearQty(item);
+      const same = next.find((l) => l.itemId === item.id && l.startDay === gearRange.from && l.endDay === gearRange.to);
+      next = same
+        ? next.map((l) => (l === same ? { ...l, quantity: l.quantity + quantity } : l))
+        : [...next, { key: newKey(), itemId: item.id, quantity, startDay: gearRange.from, endDay: gearRange.to }];
+    }
+    save({ lines: next, last: { startDay: gearRange.from, endDay: gearRange.to } });
+    setGear({ ...gear, qty: {} });
+  };
 
   const openAdd = (item: CatalogItem) => setPanel({
     itemId: item.id, mode: "add", edit: null, quantity: 1,
@@ -109,6 +140,14 @@ export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCent
         <h1 className="d-h1">{type === "bike" ? "Testna kolesa" : "Oprema za dogodke"}</h1>
         <div className="d-layout">
           <section className="d-list" aria-label={type === "bike" ? "Kolesa" : "Oprema"}>
+            {type === "event" && (
+              <div className="d-gearbar">
+                <button type="button" className="d-date big" onClick={() => setGear({ ...gear, picking: true })} aria-label={`Termin dogodka: ${gearRange ? shortPeriod(gearRange.from, gearRange.to) : "ni izbran"}. Spremeni`}>
+                  <CalendarDays size={18} aria-hidden />{gearRange ? shortPeriod(gearRange.from, gearRange.to) : "Izberite termin dogodka"}
+                </button>
+                <button type="button" className="d-primary" disabled={!gearCount} onClick={addGear}>{gearCount ? `Dodaj v rezervacijo (${pieces(gearCount)})` : "Dodaj v rezervacijo"}</button>
+              </div>
+            )}
             {categories.length > 1 && (
               <div className="d-filter" role="group" aria-label="Kategorija">
                 <button type="button" className="d-chip" aria-pressed={!category} onClick={() => setCategory("")}>Vse</button>
@@ -139,11 +178,21 @@ export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCent
                           );
                         })}
                       </div>
-                    ) : (
-                      <div className="d-sizes">
-                        <button type="button" className="d-size" disabled={off} aria-pressed={own.length > 0} onClick={() => openAdd(g.units[0])}>Izberi</button>
-                      </div>
-                    )}
+                    ) : (() => {
+                      const item = g.units[0];
+                      const free = gearFree(item);
+                      const n = gearQty(item);
+                      return (
+                        <div className="d-gear">
+                          <span className={`d-free${gearRange && !free ? " none" : ""}`}>{!gearRange ? "Izberite termin" : free ? `${free} od ${stockOf(item)} prostih` : "V terminu zasedeno"}</span>
+                          <div className="d-qty" role="group" aria-label={`Količina za ${g.name}`}>
+                            <button type="button" aria-label="Manj" disabled={n <= 0} onClick={() => setQty(item, n - 1)}><Minus size={16} /></button>
+                            <output aria-live="polite">{n}</output>
+                            <button type="button" aria-label="Več" disabled={!gearRange || n >= free} onClick={() => setQty(item, n + 1)}><Plus size={16} /></button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <button type="button" className="d-icon" onClick={() => openInfo(g)} title="Razpoložljivost in podrobnosti" aria-label={`Razpoložljivost in podrobnosti: ${g.name}`}><Info size={22} /></button>
                   </div>
                   {own.length > 0 && <ul className="d-lines" aria-label={`V rezervaciji: ${g.name}`}>{own.map((l) => lineRow(l, true))}</ul>}
@@ -196,6 +245,9 @@ export function Catalog({ type, items, occupancy, blocks, today, penaltyRateCent
         </div>
       )}
 
+      <RangePanel open={gear.picking} today={today} from={gear.from} to={gear.to}
+        onClose={() => setGear((g) => ({ ...g, picking: false }))}
+        onConfirm={(from, to) => setGear((g) => ({ ...g, from, to, picking: false }))} />
       <CalendarPanel
         panel={panel} setPanel={setPanel} today={today} byId={byId} groups={groups} groupOf={groupOf}
         unitLabel={unitLabel} realFree={realFree} cartUse={cartUse}
@@ -364,6 +416,71 @@ function CalendarPanel({ panel, setPanel, today, byId, groups, groupOf, unitLabe
       <div className="d-panel-foot">
         <p aria-live="polite" className={clash || tooLong ? "d-warn" : "d-muted"}>{note}</p>
         <button type="button" className="d-primary" disabled={blocked} onClick={() => onConfirm(panel)}>{panel.mode === "edit" ? "Shrani termin" : "Dodaj v rezervacijo"}</button>
+      </div>
+    </dialog>
+  );
+}
+
+/** Range picker for event gear: one range for the whole event, before any item is chosen. */
+function RangePanel({ open, today, from: initialFrom, to: initialTo, onClose, onConfirm }: {
+  open: boolean; today: string; from: string | null; to: string | null;
+  onClose: () => void; onConfirm: (from: string, to: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [from, setFrom] = useState<string | null>(initialFrom);
+  const [to, setTo] = useState<string | null>(initialTo);
+  const [month, setMonth] = useState((initialFrom ?? today).slice(0, 7));
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) { setFrom(initialFrom); setTo(initialTo); setMonth((initialFrom ?? today).slice(0, 7)); d.showModal(); }
+    if (!open && d.open) d.close();
+  }, [open, initialFrom, initialTo, today]);
+
+  const first = `${month}-01`;
+  const lead = weekday(first);
+  const monthDays: string[] = [];
+  for (let d = first; d.slice(0, 7) === month; d = addDays(d, 1)) monthDays.push(d);
+  const shift = (n: number) => { const d = new Date(`${first}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(d.toISOString().slice(0, 7)); };
+  const pick = (day: string) => { if (!from || to || day < from) { setFrom(day); setTo(null); } else setTo(day); };
+  const monthName = new Intl.DateTimeFormat("sl-SI", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${first}T12:00:00Z`));
+  const span = from && to ? dayCount(from, to) : 0;
+  const tooLong = span > MAX_DAYS;
+  const note = !from ? "Izberite prvi dan dogodka." : !to ? `Prvi dan ${dayShort(from)} Izberite zadnji dan ali isti dan še enkrat.`
+    : tooLong ? `Rezervacija lahko traja največ ${MAX_DAYS} dni.` : `${shortPeriod(from, to)}, ${daysLabel(span)}. Prosti kosi se prikažejo pri vsakem artiklu.`;
+
+  return (
+    <dialog ref={ref} className="d-panel" aria-labelledby="d-range-title" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="d-panel-body">
+        <div className="d-panel-head">
+          <h2 id="d-range-title">Termin dogodka</h2>
+          <button type="button" className="d-icon close" aria-label="Zapri" onClick={() => ref.current?.close()}><X size={22} /></button>
+        </div>
+        <div className="d-month">
+          <div className="d-month-head">
+            <button type="button" className="d-icon" aria-label="Prejšnji mesec" disabled={month <= today.slice(0, 7)} onClick={() => shift(-1)}><ChevronLeft size={20} /></button>
+            <span>{monthName}</span>
+            <button type="button" className="d-icon" aria-label="Naslednji mesec" onClick={() => shift(1)}><ChevronRight size={20} /></button>
+          </div>
+          <div className="d-week" aria-hidden><span>P</span><span>T</span><span>S</span><span>Č</span><span>P</span><span>S</span><span>N</span></div>
+          <ol className="d-days" aria-label={monthName}>
+            {Array.from({ length: lead }, (_, i) => <li key={`lead-${i}`} aria-hidden />)}
+            {monthDays.map((day) => {
+              const inSel = from && (to ? day >= from && day <= to : day === from);
+              const kind = day < today ? "past" : inSel ? (day === from || day === to ? "end" : "sel") : "free";
+              return (
+                <li key={day}>
+                  <button type="button" className={`d-day ${kind}`} disabled={kind === "past"} onClick={() => pick(day)}
+                    aria-label={`${Number(day.slice(8))}. ${monthName.split(" ")[0]}${inSel ? ", izbrano" : ""}`}>{Number(day.slice(8))}</button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </div>
+      <div className="d-panel-foot">
+        <p aria-live="polite" className={tooLong ? "d-warn" : "d-muted"}>{note}</p>
+        <button type="button" className="d-primary" disabled={!from || !to || tooLong} onClick={() => from && to && onConfirm(from, to)}>Potrdi termin</button>
       </div>
     </dialog>
   );
